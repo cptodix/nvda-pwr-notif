@@ -1,0 +1,13 @@
+[package]
+name = "nvda-pwr-notif"
+version = "0.1.0"
+edition = "2024"
+description = "Systray monitor for the NVIDIA laptop GPU power limit"
+license = "GPL-3.0-only"
+repository = "https://github.com/cptodix/nvda-pwr-notif"
+
+[dependencies]
+crossbeam-channel = "0.5"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"
+tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }

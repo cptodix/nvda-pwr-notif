@@ -1,0 +1,14 @@
+[Unit]
+Description=Systray monitor for NVIDIA laptop GPU power limit
+Documentation=https://github.com/cptodix/nvda-pwr-notif
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/nvda-pwr-notif
+Restart=on-failure
+RestartSec=5
+Nice=10
+MemoryMax=100M
+
+[Install]
+WantedBy=default.target
