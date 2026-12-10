@@ -566,6 +566,7 @@ dependencies = [
  "serde",
  "toml",
  "tray-icon",
+ "zbus",
 ]
 
 [[package]]

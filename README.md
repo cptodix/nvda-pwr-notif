@@ -7,6 +7,8 @@ The icon itself is a bold pixel rendering of the current limit (e.g. `90`),
 so the value is visible without opening anything. Red digits mean the limit is stuck below
 the factory default; white digits mean it is normal. The tooltip shows the model, the current,
 maximum, and default limits, which makes a "stuck at low power" state obvious at a glance.
+While the limit stays low in a scenario where it should not be, the app also reminds you with
+a desktop notification every 5 minutes.
 
 ## Requirements
 
@@ -61,8 +63,23 @@ Run it inside your desktop session (it needs the session D-Bus bus):
   - *Quit*.
 
 The refresh loop is a plain sleeping thread; `nvidia-smi` is only invoked on each tick,
-so CPU usage is effectively zero. No GTK, no async runtime — the tray backend is a
+so CPU usage is effectively zero. A separate thread evaluates the notification conditions
+every 5 minutes. No GTK, no async runtime — the tray backend is a
 pure-D-Bus StatusNotifierItem client.
+
+## Notifications
+
+While the power limit is **low**, the app posts a desktop notification every 5 minutes
+(independently of the tray refresh interval), but only when **all** of these hold:
+
+- AC power is connected (`/sys/class/power_supply` Mains, `online`)
+- the system power profile is **Performance** (`org.freedesktop.UPower.PowerProfiles`)
+- battery charge is above 50%
+- the current power limit is below the GPU's factory default
+
+Example content: `GPU power limit is low` / `RTX 3070 Laptop GPU: 25 W (default 80 W),
+on AC power in Performance mode`. Delivery uses the standard desktop notification service
+(`org.freedesktop.Notifications`), so any desktop that provides one works.
 
 ## Scope and color states
 
@@ -88,6 +105,8 @@ for. Otherwise they stay **white**. The default is also shown in the tooltip.
 4. error state: run with `env PATH=/nonexistent ./target/release/nvda-pwr-notif`
    → `!` icon and "nvidia-smi not found" tooltip
 5. footprint: `ps -o rss,pcpu -p $(pgrep -f nvda-pwr-notif)`
+6. notification: with a low limit, AC connected, the Performance profile and battery
+   above 50%, a desktop notification appears within 5 minutes and repeats every 5 minutes
 
 ## Troubleshooting
 

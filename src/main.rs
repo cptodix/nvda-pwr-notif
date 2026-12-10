@@ -1,9 +1,12 @@
 mod config;
 mod icon;
+mod notify;
 mod power;
+mod system;
 mod tray;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -34,6 +37,13 @@ enum IconState {
     Unknown,
 }
 
+#[derive(Clone)]
+struct LowInfo {
+    name: String,
+    current: f32,
+    default: f32,
+}
+
 struct UiState {
     icon: IconState,
     tooltip: String,
@@ -49,6 +59,13 @@ fn main() {
         .name("power-poll".into())
         .spawn(move || poll_worker(cmd_rx, worker_tx, cfg.interval_minutes))
         .expect("failed to spawn polling thread");
+
+    let low: Arc<Mutex<Option<LowInfo>>> = Arc::default();
+    let notify_low = Arc::clone(&low);
+    thread::Builder::new()
+        .name("notify-check".into())
+        .spawn(move || notify_worker(notify_low))
+        .expect("failed to spawn notification thread");
 
     let tray_menu = tray::build(cfg.interval_minutes);
     let tray = TrayIconBuilder::new()
@@ -78,9 +95,13 @@ fn main() {
                         {
                             tray_menu.gpu_item.set_text(&g.name);
                         }
+                        *low.lock().unwrap() = low_info(&gpus);
                         format_reading(&gpus)
                     }
-                    WorkerMsg::Error(e) => (IconState::Error, e),
+                    WorkerMsg::Error(e) => {
+                        *low.lock().unwrap() = None;
+                        (IconState::Error, e)
+                    }
                 };
                 if icon != state.icon {
                     let img = match &icon {
@@ -145,13 +166,56 @@ fn poll_worker(
     }
 }
 
+fn notify_worker(low: Arc<Mutex<Option<LowInfo>>>) {
+    let mut delay = Duration::from_secs(5);
+    loop {
+        thread::sleep(delay);
+        delay = Duration::from_secs(300);
+        let info = low.lock().unwrap().clone();
+        if let Some(info) = info
+            && system::ac_online()
+            && system::battery_percent().is_some_and(|soc| soc > 50)
+            && system::performance_profile()
+        {
+            let _ = notify::send(
+                "GPU power limit is low",
+                &format!(
+                    "{}: {} W (default {} W), on AC power in Performance mode",
+                    info.name,
+                    fmt_watts(info.current),
+                    fmt_watts(info.default)
+                ),
+            );
+        }
+    }
+}
+
+fn is_laptop(name: &str) -> bool {
+    name.to_lowercase().contains("laptop")
+}
+
+fn low_info(gpus: &[power::GpuInfo]) -> Option<LowInfo> {
+    let gpu = gpus.first()?;
+    if !is_laptop(&gpu.name) {
+        return None;
+    }
+    let (Some(current), Some(default)) = (gpu.current_limit_w, gpu.default_limit_w) else {
+        return None;
+    };
+    (current < default).then(|| LowInfo {
+        name: gpu.name.clone(),
+        current,
+        default,
+    })
+}
+
 fn format_reading(gpus: &[power::GpuInfo]) -> (IconState, String) {
     if gpus.is_empty() {
         return (IconState::Error, "no NVIDIA GPUs reported by nvidia-smi".into());
     }
 
     let g = &gpus[0];
-    if !g.name.to_lowercase().contains("laptop") {
+    if !is_laptop(&g.name) {
         return (IconState::Unknown, format!("{}: not a laptop GPU", g.name));
     }
 
