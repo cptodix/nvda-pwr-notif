@@ -1,6 +1,6 @@
 [package]
 name = "nvda-pwr-notif"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 description = "Systray monitor for the NVIDIA laptop GPU power limit"
 license = "GPL-3.0-only"
