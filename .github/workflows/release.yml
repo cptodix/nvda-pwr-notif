@@ -1,6 +1,17 @@
 name: release
 
 on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump"
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
   push:
     tags: ["v*"]
 
@@ -8,13 +19,52 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo build --release --locked
-      - run: tar -czf nvda-pwr-notif-linux-x86_64.tar.gz -C target/release nvda-pwr-notif
+
+      - name: Bump version and push tag
+        if: github.event_name == 'workflow_dispatch'
+        id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          current=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+          IFS=. read -r major minor patch <<< "$current"
+          case "$BUMP" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+          esac
+          next="$major.$minor.$patch"
+          sed -i "0,/^version = \".*\"/s//version = \"$next\"/" Cargo.toml
+          sed -i "/^name = \"nvda-pwr-notif\"$/{n;s/^version = \".*\"/version = \"$next\"/}" Cargo.lock
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Bump version to $next"
+          git tag "v$next"
+          git push origin HEAD
+          git push origin "v$next"
+          echo "tag=v$next" >> "$GITHUB_OUTPUT"
+
+      - name: Determine tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ steps.bump.outputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package
+        run: tar -czf nvda-pwr-notif-linux-x86_64.tar.gz -C target/release nvda-pwr-notif
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ github.ref_name }}" nvda-pwr-notif-linux-x86_64.tar.gz --generate-notes
+        run: gh release create "${{ steps.tag.outputs.tag }}" nvda-pwr-notif-linux-x86_64.tar.gz --generate-notes

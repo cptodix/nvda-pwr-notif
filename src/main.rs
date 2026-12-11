@@ -50,6 +50,14 @@ struct UiState {
 }
 
 fn main() {
+    if std::env::args()
+        .skip(1)
+        .any(|arg| arg == "--version" || arg == "-V")
+    {
+        println!("nvda-pwr-notif {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+
     let cfg = config::Config::load();
 
     let (cmd_tx, cmd_rx) = channel::<Cmd>();

@@ -13,6 +13,12 @@ pub fn build(initial_interval_minutes: u64) -> TrayMenu {
 
     let gpu_item = MenuItem::new("detecting…", false, None);
     menu.append(&gpu_item).expect("append gpu item");
+    let version_item = MenuItem::new(
+        format!("Version {}", env!("CARGO_PKG_VERSION")),
+        false,
+        None,
+    );
+    menu.append(&version_item).expect("append version item");
     menu.append(&PredefinedMenuItem::separator()).expect("append gpu separator");
 
     let interval_items: Vec<CheckMenuItem> = INTERVAL_MINUTES

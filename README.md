@@ -26,13 +26,28 @@ curl -fsSL https://raw.githubusercontent.com/cptodix/nvda-pwr-notif/main/install
 
 The installer:
 
-1. downloads the latest prebuilt release for your architecture (falls back to
-   building from source if no release matches and `cargo`/`git` are available)
+1. downloads the latest prebuilt release for your architecture and always prefers
+   it; only when no matching release exists does it build from source
+   (`cargo`/`git` required)
 2. installs the binary to `~/.local/bin/nvda-pwr-notif` (override with `BIN_DIR`)
 3. writes `~/.config/systemd/user/nvda-pwr-notif.service`
 4. enables and starts the service (`systemctl --user`)
 
 The service runs with `Nice=10`, a `MemoryMax=100M` cap, and `Restart=on-failure`.
+
+Re-running the same command updates an existing install safely: it stops the
+service, replaces the binary atomically, rewrites the unit and restarts the
+service. Your saved refresh interval is kept.
+
+## Uninstall
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/cptodix/nvda-pwr-notif/main/install.sh | sh -s -- uninstall
+```
+
+This stops and disables the service, then removes the unit file, the binary and
+`~/.config/nvda-pwr-notif` (the saved refresh interval). The `BIN_DIR`,
+`UNIT_DIR` and `CONFIG_DIR` overrides work the same as for the installer.
 
 ## Build from source
 
@@ -56,11 +71,12 @@ Run it inside your desktop session (it needs the session D-Bus bus):
   - `?` = GPU model could not be verified as a laptop GPU (see scope below)
 - **Tooltip**: `RTX 3070 Laptop: 95 W (max 115 W, default 80 W)` — one entry per GPU.
 - **Menu** (right-click, depending on your DE):
-  - the top (greyed out) line shows which GPU model is being monitored
+  - the top (greyed out) lines show the monitored GPU model and the installed version
   - *Refresh interval*: 1 / 3 / 5 minutes (default 5). The choice is persisted to
     `~/.config/nvda-pwr-notif/config.toml`.
   - *Refresh now*: poll immediately.
   - *Quit*.
+- **Version**: `nvda-pwr-notif --version` prints the installed version.
 
 The refresh loop is a plain sleeping thread; `nvidia-smi` is only invoked on each tick,
 so CPU usage is effectively zero. A separate thread evaluates the notification conditions
@@ -94,6 +110,18 @@ per GPU (the factory baseline); when the **Current Power Limit** is below that
 default, the digits turn **red** — the "limit stuck low" warning this tool exists
 for. Otherwise they stay **white**. The default is also shown in the tooltip.
 
+## Releases
+
+Releases are published by the `release` GitHub Actions workflow:
+
+- *Run workflow* with **patch**, **minor** or **major**: it bumps the version in
+  `Cargo.toml` and `Cargo.lock`, commits it, creates and pushes the `vX.Y.Z`
+  tag, builds, and publishes the release asset
+  `nvda-pwr-notif-linux-x86_64.tar.gz`.
+- Pushing a `v*` tag manually runs the same build-and-publish job.
+
+`install.sh` always prefers the latest release over a source build.
+
 ## Verification checklist
 
 1. `cargo run --release` in a desktop session → tray icon appears, digits match
@@ -107,6 +135,8 @@ for. Otherwise they stay **white**. The default is also shown in the tooltip.
 5. footprint: `ps -o rss,pcpu -p $(pgrep -f nvda-pwr-notif)`
 6. notification: with a low limit, AC connected, the Performance profile and battery
    above 50%, a desktop notification appears within 5 minutes and repeats every 5 minutes
+7. version: `./target/release/nvda-pwr-notif --version` prints the version, and the
+   menu shows the same version (greyed out)
 
 ## Troubleshooting
 
